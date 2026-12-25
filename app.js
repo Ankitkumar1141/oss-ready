@@ -231,7 +231,9 @@ function downloadShareCard(report) {
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
   a.download = `oss-ready-${report.user.login}.png`;
+  document.body.append(a);
   a.click();
+  a.remove();
 }
 
 async function runCheck(username) {
@@ -261,13 +263,37 @@ async function runCheck(username) {
   }
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to legacy textarea copy when clipboard API is blocked.
+    }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.append(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   runCheck(usernameInput.value);
 });
 
-for (const chip of document.querySelectorAll('.example-chip')) {
-  chip.addEventListener('click', () => {
+const examplesRow = document.querySelector('.examples-row');
+if (examplesRow) {
+  examplesRow.addEventListener('click', (e) => {
+    const chip = e.target.closest?.('.example-chip');
+    if (!chip) return;
     const user = chip.dataset.user || '';
     usernameInput.value = user;
     runCheck(user);
@@ -276,26 +302,39 @@ for (const chip of document.querySelectorAll('.example-chip')) {
 
 document.getElementById('copy-md-btn').addEventListener('click', async (e) => {
   if (!latestReport) return;
-  await navigator.clipboard.writeText(formatMarkdownReport(latestReport));
-  e.target.textContent = 'Copied!';
+  const btn = e.currentTarget;
+  const ok = await copyText(formatMarkdownReport(latestReport));
+  btn.textContent = ok ? 'Copied!' : 'Copy failed';
   setTimeout(() => {
-    e.target.textContent = 'Copy Markdown';
+    btn.textContent = 'Copy Markdown';
   }, 1500);
 });
 
 document.getElementById('copy-link-btn').addEventListener('click', async (e) => {
   if (!latestReport) return;
+  const btn = e.currentTarget;
   const url = new URL(window.location.href);
   url.searchParams.set('user', latestReport.user.login);
-  await navigator.clipboard.writeText(url.toString());
-  e.target.textContent = 'Link Copied!';
+  const ok = await copyText(url.toString());
+  btn.textContent = ok ? 'Link Copied!' : 'Copy failed';
   setTimeout(() => {
-    e.target.textContent = 'Copy Share Link';
+    btn.textContent = 'Copy Share Link';
   }, 1500);
 });
 
-document.getElementById('download-card-btn').addEventListener('click', () => {
-  if (latestReport) downloadShareCard(latestReport);
+document.getElementById('download-card-btn').addEventListener('click', (e) => {
+  if (!latestReport) return;
+  const btn = e.currentTarget;
+  try {
+    downloadShareCard(latestReport);
+    btn.textContent = 'Downloaded!';
+    setTimeout(() => {
+      btn.textContent = 'Download Share Card';
+    }, 1500);
+  } catch (err) {
+    errorBox.textContent = `Could not generate share card: ${err.message}`;
+    errorBox.hidden = false;
+  }
 });
 
 const initialUser = new URLSearchParams(window.location.search).get('user');
