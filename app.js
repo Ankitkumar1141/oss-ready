@@ -1,4 +1,4 @@
-import { checkEligibility, formatMarkdownReport } from './src/checker.js';
+import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=2.1';
 
 const form = document.getElementById('check-form');
 const usernameInput = document.getElementById('username-input');
@@ -10,6 +10,7 @@ const resultsEl = document.getElementById('results');
 const warningsBox = document.getElementById('warnings-box');
 
 let latestReport = null;
+const reportCache = new Map();
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -240,7 +241,13 @@ async function runCheck(username) {
   checkBtn.disabled = true;
 
   try {
-    const report = await checkEligibility(username, { token: tokenInput.value });
+    const normalized = normalizeUsername(username);
+    const cacheKey = `${normalized.toLowerCase()}:${Boolean(tokenInput.value.trim())}`;
+    let report = reportCache.get(cacheKey);
+    if (!report) {
+      report = await checkEligibility(normalized, { token: tokenInput.value });
+      if (report.warnings.length === 0) reportCache.set(cacheKey, report);
+    }
     renderReport(report);
     const url = new URL(window.location.href);
     url.searchParams.set('user', report.user.login);

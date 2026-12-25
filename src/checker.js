@@ -201,6 +201,10 @@ async function checkCrates(fetchImpl, username) {
 }
 
 async function checkRubyGems(fetchImpl, username) {
+  // rubygems.org omits Access-Control-Allow-Origin, so skip it in browsers to avoid CORS errors.
+  if (typeof globalThis.window !== 'undefined') {
+    return { status: 'unavailable', exists: false };
+  }
   try {
     const res = await fetchJson(
       fetchImpl,
