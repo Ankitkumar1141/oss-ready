@@ -1,0 +1,25 @@
+{
+  "name": "oss-ready",
+  "version": "1.0.0",
+  "description": "Check any GitHub profile against all 5 Claude for Open Source eligibility tracks — zero-dependency CLI & 100% client-side web app.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "oss-ready": "./bin/oss-ready.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node ./bin/oss-ready.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "open-source",
+    "claude",
+    "github",
+    "eligibility",
+    "cli",
+    "oss"
+  ]
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>oss-ready — Claude for Open Source Eligibility Checker</title>
+    <meta
+      name="description"
+      content="Instantly check any GitHub profile against all 5 Claude for Open Source eligibility tracks. 100% client-side, zero uploads, open source."
+    />
+    <meta property="og:title" content="oss-ready — Claude for Open Source Eligibility Checker" />
+    <meta
+      property="og:description"
+      content="Paste a GitHub username to check all 5 Claude for Open Source tracks, progress bars, and next steps."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="hero">
+        <span class="badge">Open Source · 100% Client-Side</span>
+        <h1>Are you ready for <span class="accent">Claude for Open Source</span>?</h1>
+        <p class="subtitle">
+          Check any GitHub username or profile URL against all 5 qualifying tracks, prerequisites,
+          and public package registries. No backend, no tracking, zero uploads.
+        </p>
+
+        <form id="check-form" class="search-form" autocomplete="off">
+          <div class="input-row">
+            <input
+              id="username-input"
+              type="text"
+              placeholder="GitHub username or URL (e.g. GreatJack12)"
+              aria-label="GitHub username or profile URL"
+              required
+            />
+            <button id="check-btn" type="submit">Check Eligibility</button>
+          </div>
+          <details class="token-details">
+            <summary>Optional: add a read-only GitHub token (avoids 60 req/hr limit)</summary>
+            <input
+              id="token-input"
+              type="password"
+              placeholder="github_pat_... (kept in memory only, never saved)"
+              aria-label="Optional GitHub token"
+            />
+          </details>
+        </form>
+      </header>
+
+      <section id="error-box" class="alert alert-error" hidden></section>
+      <section id="loading-box" class="loading-box" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Checking GitHub profile, merged PRs, orgs, and package registries…</p>
+      </section>
+
+      <section id="results" hidden>
+        <article id="verdict-card" class="card verdict-card">
+          <div class="profile-row">
+            <img id="avatar" class="avatar" alt="" width="64" height="64" />
+            <div class="profile-meta">
+              <div class="name-line">
+                <a id="profile-link" target="_blank" rel="noopener noreferrer"></a>
+                <span id="verdict-pill" class="pill"></span>
+              </div>
+              <p id="verdict-summary" class="verdict-summary"></p>
+              <p id="profile-stats" class="profile-stats"></p>
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button id="copy-md-btn" type="button" class="btn-secondary">Copy Markdown</button>
+            <button id="copy-link-btn" type="button" class="btn-secondary">Copy Share Link</button>
+            <button id="download-card-btn" type="button" class="btn-secondary">Download Share Card</button>
+            <a
+              class="btn-link"
+              href="https://claude.com/contact-sales/claude-for-oss"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Official Application →
+            </a>
+          </div>
+        </article>
+
+        <section id="warnings-box" class="alert alert-warn" hidden></section>
+
+        <section class="grid-section">
+          <h2>Baseline Prerequisites</h2>
+          <div id="prereqs-grid" class="prereqs-grid"></div>
+        </section>
+
+        <section class="grid-section">
+          <h2>Qualifying Tracks <span class="muted">(meet at least 1)</span></h2>
+          <div id="tracks-grid" class="tracks-grid"></div>
+        </section>
+
+        <section id="next-steps-section" class="card next-steps" hidden>
+          <h2>Recommended Next Steps</h2>
+          <ul id="next-steps-list"></ul>
+        </section>
+      </section>
+
+      <footer class="footer">
+        <p>
+          Checks public signals only — Anthropic evaluates applications manually at its discretion.
+          Not affiliated with Anthropic.
+        </p>
+        <p>
+          <a href="https://github.com/GreatJack12/oss-ready" target="_blank" rel="noopener noreferrer">
+            Star on GitHub
+          </a>
+          ·
+          <span>CLI: <code>npx github:GreatJack12/oss-ready &lt;username&gt;</code></span>
+        </p>
+      </footer>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

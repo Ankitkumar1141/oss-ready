@@ -1,0 +1,206 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkEligibility, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+
+function makeResponse(status, body, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get: (k) => headers[k.toLowerCase()] ?? null,
+    },
+    json: async () => body,
+  };
+}
+
+function makeMockFetch(routes) {
+  return async (url) => {
+    for (const [pattern, res] of routes) {
+      if (typeof pattern === 'string' ? url.includes(pattern) : pattern.test(url)) {
+        return typeof res === 'function' ? res(url) : res;
+      }
+    }
+    return makeResponse(404, {});
+  };
+}
+
+test('normalizeUsername accepts plain handles, @handles, and GitHub URLs', () => {
+  assert.equal(normalizeUsername('GreatJack12'), 'GreatJack12');
+  assert.equal(normalizeUsername('@octocat'), 'octocat');
+  assert.equal(normalizeUsername('https://github.com/torvalds/linux'), 'torvalds');
+  assert.throws(() => normalizeUsername('bad user name!'));
+});
+
+test('flags a newer profile with zero qualifying tracks as not_yet', async () => {
+  const fetchImpl = makeMockFetch([
+    [
+      'api.github.com/users/newdev?',
+      makeResponse(404, {}),
+    ],
+    [
+      /api\.github\.com\/users\/newdev$/,
+      makeResponse(200, {
+        login: 'newdev',
+        name: null,
+        bio: null,
+        avatar_url: 'https://example.test/a.png',
+        html_url: 'https://github.com/newdev',
+        created_at: '2023-01-01T00:00:00Z',
+        followers: 1,
+        public_repos: 1,
+      }),
+    ],
+    [
+      '/users/newdev/repos',
+      makeResponse(200, [
+        {
+          full_name: 'newdev/hello',
+          fork: false,
+          stargazers_count: 0,
+          forks_count: 0,
+          pushed_at: '2026-12-20T00:00:00Z',
+          license: null,
+        },
+      ]),
+    ],
+    ['/users/newdev/orgs', makeResponse(200, [])],
+    ['/users/newdev/events/public', makeResponse(200, [])],
+    ['/search/issues', makeResponse(200, { total_count: 0, items: [] })],
+    ['registry.npmjs.org', makeResponse(200, { total: 0, objects: [] })],
+    ['crates.io', makeResponse(404, {})],
+    ['rubygems.org', makeResponse(404, {})],
+  ]);
+
+  const report = await checkEligibility('newdev', {
+    fetchImpl,
+    now: new Date('2026-12-25T00:00:00Z'),
+  });
+
+  assert.equal(report.verdict, 'not_yet');
+  assert.equal(report.passingCount, 0);
+  assert.equal(report.prerequisites[0].pass, true);
+  assert.equal(report.prerequisites[1].pass, true);
+  assert.equal(report.prerequisites[2].pass, false);
+  const md = formatMarkdownReport(report);
+  assert.match(md, /@newdev/);
+  assert.match(md, /Not Ready Yet/);
+});
+
+test('marks Active Contributor track as likely eligible at 100+ merged PRs', async () => {
+  const items = Array.from({ length: 100 }, (_, i) => ({
+    repository_url: `https://api.github.com/repos/org/repo-${i % 3}`,
+    user: { login: 'powerdev' },
+  }));
+  const fetchImpl = makeMockFetch([
+    [
+      /api\.github\.com\/users\/powerdev$/,
+      makeResponse(200, {
+        login: 'powerdev',
+        name: 'Power Dev',
+        bio: 'OSS',
+        avatar_url: 'https://example.test/p.png',
+        html_url: 'https://github.com/powerdev',
+        created_at: '2020-01-01T00:00:00Z',
+        followers: 50,
+        public_repos: 10,
+      }),
+    ],
+    [
+      '/users/powerdev/repos',
+      makeResponse(200, [
+        {
+          full_name: 'powerdev/tool',
+          fork: false,
+          stargazers_count: 10,
+          forks_count: 2,
+          pushed_at: '2026-12-20T00:00:00Z',
+          license: { spdx_id: 'MIT' },
+        },
+      ]),
+    ],
+    ['/users/powerdev/orgs', makeResponse(200, [])],
+    ['/users/powerdev/events/public', makeResponse(200, [])],
+    [
+      /search\/issues.*author%3Apowerdev/,
+      makeResponse(200, { total_count: 108, items }),
+    ],
+    ['/search/issues', makeResponse(200, { total_count: 0, items: [] })],
+    ['registry.npmjs.org', makeResponse(200, { total: 0, objects: [] })],
+    ['crates.io', makeResponse(404, {})],
+    ['rubygems.org', makeResponse(404, {})],
+  ]);
+
+  const report = await checkEligibility('powerdev', {
+    fetchImpl,
+    now: new Date('2026-12-25T00:00:00Z'),
+  });
+
+  assert.equal(report.verdict, 'likely');
+  assert.equal(report.passingCount, 1);
+  assert.equal(report.tracks.find((t) => t.id === 'active').status, 'pass');
+});
+
+test('marks Maintainers track pass at 200k+ npm monthly downloads', async () => {
+  const fetchImpl = makeMockFetch([
+    [
+      /api\.github\.com\/users\/pkgdev$/,
+      makeResponse(200, {
+        login: 'pkgdev',
+        name: 'Pkg Dev',
+        bio: 'Maintainer',
+        avatar_url: 'https://example.test/m.png',
+        html_url: 'https://github.com/pkgdev',
+        created_at: '2019-01-01T00:00:00Z',
+        followers: 100,
+        public_repos: 5,
+      }),
+    ],
+    [
+      '/users/pkgdev/repos',
+      makeResponse(200, [
+        {
+          full_name: 'pkgdev/tiny-util',
+          fork: false,
+          stargazers_count: 50,
+          forks_count: 5,
+          pushed_at: '2026-12-01T00:00:00Z',
+          license: { spdx_id: 'MIT' },
+        },
+      ]),
+    ],
+    ['/users/pkgdev/orgs', makeResponse(200, [{ login: 'nodejs' }])],
+    ['/users/pkgdev/events/public', makeResponse(200, [])],
+    ['/search/issues', makeResponse(200, { total_count: 0, items: [] })],
+    [
+      'registry.npmjs.org',
+      makeResponse(200, { total: 1, objects: [{ package: { name: 'tiny-util' } }] }),
+    ],
+    ['api.npmjs.org/downloads', makeResponse(200, { downloads: 250_000 })],
+    ['crates.io', makeResponse(404, {})],
+    ['rubygems.org', makeResponse(404, {})],
+  ]);
+
+  const report = await checkEligibility('pkgdev', {
+    fetchImpl,
+    now: new Date('2026-12-25T00:00:00Z'),
+  });
+
+  assert.equal(report.verdict, 'likely');
+  assert.equal(report.tracks.find((t) => t.id === 'maintainers').status, 'pass');
+  assert.equal(report.tracks.find((t) => t.id === 'core').status, 'pass');
+  assert.equal(report.passingCount, 2);
+});
+
+test('handles GitHub API rate limiting with a clear error', async () => {
+  const fetchImpl = makeMockFetch([
+    [
+      /api\.github\.com\/users\/ratelimited$/,
+      makeResponse(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }),
+    ],
+  ]);
+
+  await assert.rejects(
+    () => checkEligibility('ratelimited', { fetchImpl }),
+    (err) => err.rateLimited === true && /rate limit/i.test(err.message),
+  );
+});
