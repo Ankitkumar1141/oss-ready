@@ -3,6 +3,17 @@
  * Pure ES module with zero dependencies — runs in Node.js 20+ and browsers.
  */
 
+export const RECOGNIZED_CORE_REPOS = new Set([
+  'torvalds/linux',
+  'git/git',
+  'python/cpython',
+  'rust-lang/rust',
+  'nodejs/node',
+  'kubernetes/kubernetes',
+  'django/django',
+  'rails/rails',
+]);
+
 export const RECOGNIZED_FOUNDATION_ORGS = new Set([
   'python',
   'rust-lang',
@@ -328,7 +339,10 @@ export async function checkEligibility(rawUsername, options = {}) {
   // Track 2: Core contributors
   const orgs = Array.isArray(orgsRes.data) ? orgsRes.data.map((o) => o.login) : [];
   const matchedFoundationOrgs = orgs.filter((o) => RECOGNIZED_FOUNDATION_ORGS.has(o.toLowerCase()));
-  const track2Pass = matchedFoundationOrgs.length > 0;
+  const matchedCoreRepos = ownRepos
+    .filter((r) => RECOGNIZED_CORE_REPOS.has(String(r.full_name || '').toLowerCase()))
+    .map((r) => r.full_name);
+  const track2Pass = matchedFoundationOrgs.length > 0 || matchedCoreRepos.length > 0;
 
   // Track 3: Active contributors (100+ merged external PRs in last 12 months)
   const mergedPrCount = mergedPrsRes.ok ? Number(mergedPrsRes.data?.total_count) || 0 : null;
@@ -432,7 +446,9 @@ export async function checkEligibility(rawUsername, options = {}) {
       target: 'Listed committer/maintainer on a recognized foundation or language project',
       status: track2Pass ? 'pass' : 'manual',
       value: track2Pass
-        ? `Public org match: ${matchedFoundationOrgs.join(', ')}`
+        ? matchedCoreRepos.length > 0
+          ? `Maintains core repo: ${matchedCoreRepos.join(', ')}`
+          : `Public org match: ${matchedFoundationOrgs.join(', ')}`
         : orgs.length > 0
           ? `Orgs: ${orgs.join(', ')} (none in built-in list)`
           : 'No recognized public org membership',

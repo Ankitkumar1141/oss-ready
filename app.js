@@ -1,5 +1,5 @@
-import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=3.2';
-import { EXAMPLE_SNAPSHOTS } from './src/examples.js?v=3.2';
+import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=3.3';
+import { EXAMPLE_SNAPSHOTS } from './src/examples.js?v=3.3';
 
 const CACHE_PREFIX = 'oss-ready:v3:';
 const CACHE_TTL_MS = 30 * 60 * 1000;
