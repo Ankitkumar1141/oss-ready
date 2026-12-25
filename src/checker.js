@@ -387,7 +387,7 @@ export async function checkEligibility(rawUsername, options = {}) {
   let maxExternalContributors = 0;
   const communityCandidates = [...ownRepos]
     .sort((a, b) => (b.stargazers_count || 0) + (b.forks_count || 0) - ((a.stargazers_count || 0) + (a.forks_count || 0)))
-    .slice(0, 3)
+    .slice(0, options.token ? 3 : 1)
     .filter((r) => (r.stargazers_count || 0) > 0 || (r.forks_count || 0) > 0);
 
   for (const repo of communityCandidates) {

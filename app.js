@@ -1,4 +1,8 @@
-import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=2.1';
+import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=3.2';
+import { EXAMPLE_SNAPSHOTS } from './src/examples.js?v=3.2';
+
+const CACHE_PREFIX = 'oss-ready:v3:';
+const CACHE_TTL_MS = 30 * 60 * 1000;
 
 const form = document.getElementById('check-form');
 const usernameInput = document.getElementById('username-input');
@@ -8,9 +12,33 @@ const errorBox = document.getElementById('error-box');
 const loadingBox = document.getElementById('loading-box');
 const resultsEl = document.getElementById('results');
 const warningsBox = document.getElementById('warnings-box');
+const refreshBtn = document.getElementById('refresh-live-btn');
 
 let latestReport = null;
 const reportCache = new Map();
+
+function readStoredReport(key) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.report || Date.now() - parsed.savedAt > CACHE_TTL_MS) {
+      localStorage.removeItem(CACHE_PREFIX + key);
+      return null;
+    }
+    return parsed.report;
+  } catch {
+    return null;
+  }
+}
+
+function storeReport(key, report) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ savedAt: Date.now(), report }));
+  } catch {
+    // Ignore storage quota errors in private browsing.
+  }
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -37,11 +65,19 @@ function renderReport(report) {
   document.getElementById('profile-stats').textContent =
     `${report.user.ownReposCount} owned repos · ${report.user.totalStars.toLocaleString()} stars · ${report.user.followers.toLocaleString()} followers · ${report.passingCount}/5 tracks met`;
 
-  if (report.warnings.length > 0) {
-    warningsBox.textContent = report.warnings.join(' ');
+  if (report.warnings.length > 0 || report._source === 'snapshot') {
+    const notes = [...report.warnings];
+    if (report._source === 'snapshot') {
+      const date = String(report.checkedAt || '').slice(0, 10);
+      notes.unshift(`Showing cached example snapshot (${date}) so demos work instantaneously without using your GitHub API quota.`);
+    }
+    warningsBox.textContent = notes.join(' ');
     warningsBox.hidden = false;
   } else {
     warningsBox.hidden = true;
+  }
+  if (refreshBtn) {
+    refreshBtn.hidden = report._source !== 'snapshot' && report._source !== 'cache';
   }
 
   // Hairline KPI strip
@@ -276,7 +312,7 @@ async function copyText(text) {
   return ok;
 }
 
-async function runCheck(username) {
+async function runCheck(username, { forceLive = false } = {}) {
   errorBox.hidden = true;
   resultsEl.hidden = true;
   loadingBox.hidden = false;
@@ -284,12 +320,34 @@ async function runCheck(username) {
 
   try {
     const normalized = normalizeUsername(username);
-    const cacheKey = `${normalized.toLowerCase()}:${Boolean(tokenInput.value.trim())}`;
-    let report = reportCache.get(cacheKey);
+    const lower = normalized.toLowerCase();
+    const hasToken = Boolean(tokenInput.value.trim());
+    const cacheKey = `${lower}:${hasToken}`;
+    let report = null;
+
+    if (!forceLive) {
+      const mem = reportCache.get(cacheKey);
+      if (mem) {
+        report = { ...mem, _source: 'cache' };
+      } else if (!hasToken && EXAMPLE_SNAPSHOTS[lower]) {
+        report = { ...EXAMPLE_SNAPSHOTS[lower], _source: 'snapshot' };
+      } else if (!hasToken) {
+        const stored = readStoredReport(lower);
+        if (stored) {
+          report = { ...stored, _source: 'cache' };
+          reportCache.set(cacheKey, stored);
+        }
+      }
+    }
+
     if (!report) {
       report = await checkEligibility(normalized, { token: tokenInput.value });
-      if (report.warnings.length === 0) reportCache.set(cacheKey, report);
+      if (report.warnings.length === 0) {
+        reportCache.set(cacheKey, report);
+        if (!hasToken) storeReport(lower, report);
+      }
     }
+
     renderReport(report);
     const url = new URL(window.location.href);
     url.searchParams.set('user', report.user.login);
@@ -307,6 +365,12 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   runCheck(usernameInput.value);
 });
+
+if (refreshBtn) {
+  refreshBtn.addEventListener('click', () => {
+    if (latestReport) runCheck(latestReport.user.login, { forceLive: true });
+  });
+}
 
 const examplesRow = document.querySelector('.examples-row');
 if (examplesRow) {
