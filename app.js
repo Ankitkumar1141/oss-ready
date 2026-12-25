@@ -43,6 +43,61 @@ function renderReport(report) {
     warningsBox.hidden = true;
   }
 
+  const paceGrid = document.getElementById('pace-grid');
+  paceGrid.replaceChildren();
+  const likelyPerksCount = report.ossPerks.filter((p) => p.status === 'likely').length;
+  const paceCards = [
+    {
+      label: 'PR Velocity',
+      metric: `${report.pace.prsPerWeek}/wk`,
+      detail: `${report.pace.mergedLast90d} merged in last 90d · ${report.pace.mergedLast12m ?? 0} in 12 mo`,
+    },
+    {
+      label: 'Projected 100 PRs',
+      metric:
+        report.tracks.find((t) => t.id === 'active')?.status === 'pass'
+          ? 'Already Hit!'
+          : report.pace.projectedDate || 'Start contributing',
+      detail:
+        report.tracks.find((t) => t.id === 'active')?.status === 'pass'
+          ? 'Active Contributors threshold reached'
+          : report.pace.projectedDaysTo100
+            ? `~${report.pace.projectedDaysTo100} days away at current pace`
+            : 'No merged external PRs in last 12 mo yet',
+    },
+    {
+      label: 'Free OSS Perks',
+      metric: `${likelyPerksCount} / ${report.ossPerks.length}`,
+      detail: report.closestTrack
+        ? `Closest Claude track: ${report.closestTrack.title} (${report.closestTrack.pct}%)`
+        : 'Scroll down to see all perks',
+    },
+  ];
+  for (const c of paceCards) {
+    const card = el('div', 'prereq-card');
+    card.append(el('span', 'muted', c.label), el('div', 'pace-metric', c.metric), el('p', 'prereq-detail', c.detail));
+    paceGrid.append(card);
+  }
+
+  const recentPrsSection = document.getElementById('recent-prs-section');
+  const recentPrsList = document.getElementById('recent-prs-list');
+  recentPrsList.replaceChildren();
+  if (report.recentMergedPrs.length > 0) {
+    for (const pr of report.recentMergedPrs) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = pr.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = pr.title;
+      li.append(a, el('span', 'pr-meta', `${pr.repo}${pr.closedAt ? ` · ${pr.closedAt}` : ''}`));
+      recentPrsList.append(li);
+    }
+    recentPrsSection.hidden = false;
+  } else {
+    recentPrsSection.hidden = true;
+  }
+
   const prereqsGrid = document.getElementById('prereqs-grid');
   prereqsGrid.replaceChildren();
   for (const p of report.prerequisites) {
@@ -77,6 +132,23 @@ function renderReport(report) {
 
     card.append(el('p', 'track-details', t.details));
     tracksGrid.append(card);
+  }
+
+  const perksGrid = document.getElementById('perks-grid');
+  perksGrid.replaceChildren();
+  for (const perk of report.ossPerks) {
+    const card = el('div', 'perk-card');
+    const head = el('div', 'perk-head');
+    head.append(el('span', 'perk-name', perk.name));
+    head.append(
+      el('span', `status-tag ${perk.status === 'likely' ? 'status-pass' : 'status-manual'}`, perk.status === 'likely' ? 'Likely' : 'Check'),
+    );
+    const applyLink = el('a', 'perk-link', 'Learn more →');
+    applyLink.href = perk.url;
+    applyLink.target = '_blank';
+    applyLink.rel = 'noopener noreferrer';
+    card.append(head, el('p', 'perk-benefit', perk.benefit), el('p', 'perk-note', perk.note), applyLink);
+    perksGrid.append(card);
   }
 
   const stepsSection = document.getElementById('next-steps-section');
@@ -116,25 +188,38 @@ function downloadShareCard(report) {
   ctx.fillText(`@${report.user.login}`, 72, 175);
 
   const badgeColor = report.verdict === 'likely' ? '#2ecc71' : report.verdict === 'close' ? '#f5b942' : '#ef5b5b';
+  const likelyPerks = report.ossPerks.filter((p) => p.status === 'likely').length;
   ctx.fillStyle = badgeColor;
-  ctx.font = 'bold 34px system-ui, sans-serif';
-  ctx.fillText(`${report.verdictLabel}  (${report.passingCount}/5 tracks met)`, 72, 232);
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillText(
+    `${report.verdictLabel}  ·  ${report.passingCount}/5 tracks  ·  ${likelyPerks} perks  ·  ${report.pace.prsPerWeek} PRs/wk`,
+    72,
+    228,
+  );
 
-  let y = 305;
+  let y = 296;
   for (const t of report.tracks) {
     const color = t.status === 'pass' ? '#2ecc71' : t.status === 'manual' ? '#6aa9ff' : '#ef5b5b';
     const label = t.status === 'pass' ? 'MET' : t.status === 'manual' ? 'VERIFY' : 'NOT YET';
     ctx.fillStyle = color;
-    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.fillText(label, 72, y);
 
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '600 24px system-ui, sans-serif';
-    ctx.fillText(t.title, 195, y);
+    ctx.font = '600 22px system-ui, sans-serif';
+    ctx.fillText(t.title, 185, y);
 
     ctx.fillStyle = '#98a2b3';
-    ctx.font = '22px system-ui, sans-serif';
-    ctx.fillText(t.value.slice(0, 48), 615, y);
+    ctx.font = '20px system-ui, sans-serif';
+    ctx.fillText(t.value.slice(0, 46), 540, y);
+
+    if (t.status !== 'manual' && t.goal > 0) {
+      const pct = Math.min(1, t.current / t.goal);
+      ctx.fillStyle = '#1b2230';
+      ctx.fillRect(965, y - 14, 160, 12);
+      ctx.fillStyle = t.status === 'pass' ? '#2ecc71' : '#e07a5f';
+      ctx.fillRect(965, y - 14, Math.max(pct > 0 ? 6 : 0, Math.round(160 * pct)), 12);
+    }
     y += 50;
   }
 
@@ -173,6 +258,14 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   runCheck(usernameInput.value);
 });
+
+for (const chip of document.querySelectorAll('.example-chip')) {
+  chip.addEventListener('click', () => {
+    const user = chip.dataset.user || '';
+    usernameInput.value = user;
+    runCheck(user);
+  });
+}
 
 document.getElementById('copy-md-btn').addEventListener('click', async (e) => {
   if (!latestReport) return;

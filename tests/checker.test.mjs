@@ -204,3 +204,68 @@ test('handles GitHub API rate limiting with a clear error', async () => {
     (err) => err.rateLimited === true && /rate limit/i.test(err.message),
   );
 });
+
+test('computes PR pace, projection, recent PR wins, closest track, and OSS perks', async () => {
+  const items = Array.from({ length: 18 }, (_, i) => ({
+    repository_url: `https://api.github.com/repos/cool/repo-${i % 2}`,
+    title: `Fix bug #${i + 1}`,
+    html_url: `https://github.com/cool/repo-${i % 2}/pull/${i + 1}`,
+    closed_at: '2026-12-10T00:00:00Z',
+    user: { login: 'risingdev' },
+  }));
+  const fetchImpl = makeMockFetch([
+    [
+      /api\.github\.com\/users\/risingdev$/,
+      makeResponse(200, {
+        login: 'risingdev',
+        name: 'Rising Dev',
+        bio: 'Builder',
+        avatar_url: 'https://example.test/r.png',
+        html_url: 'https://github.com/risingdev',
+        created_at: '2022-01-01T00:00:00Z',
+        followers: 12,
+        public_repos: 4,
+      }),
+    ],
+    [
+      '/users/risingdev/repos',
+      makeResponse(200, [
+        {
+          full_name: 'risingdev/app',
+          fork: false,
+          stargazers_count: 35,
+          forks_count: 4,
+          created_at: '2025-01-01T00:00:00Z',
+          pushed_at: '2026-12-20T00:00:00Z',
+          license: { spdx_id: 'MIT' },
+        },
+      ]),
+    ],
+    ['/users/risingdev/orgs', makeResponse(200, [])],
+    ['/users/risingdev/events/public', makeResponse(200, [])],
+    [
+      /search\/issues.*author%3Arisingdev/,
+      makeResponse(200, { total_count: 18, items }),
+    ],
+    ['/search/issues', makeResponse(200, { total_count: 0, items: [] })],
+    ['registry.npmjs.org', makeResponse(200, { total: 0, objects: [] })],
+    ['crates.io', makeResponse(404, {})],
+    ['rubygems.org', makeResponse(404, {})],
+  ]);
+
+  const report = await checkEligibility('risingdev', {
+    fetchImpl,
+    now: new Date('2026-12-25T00:00:00Z'),
+  });
+
+  assert.equal(report.pace.mergedLast90d, 18);
+  assert.ok(report.pace.prsPerWeek > 1);
+  assert.ok(report.pace.projectedDaysTo100 > 0);
+  assert.ok(report.pace.projectedDate);
+  assert.equal(report.recentMergedPrs.length, 5);
+  assert.equal(report.closestTrack.id, 'active');
+  assert.equal(report.closestTrack.pct, 18);
+  assert.equal(report.ossPerks.length, 6);
+  assert.equal(report.ossPerks.find((p) => p.name === '1Password for Open Source').status, 'likely');
+  assert.equal(report.ossPerks.find((p) => p.name === 'Vercel Open Source').status, 'likely');
+});

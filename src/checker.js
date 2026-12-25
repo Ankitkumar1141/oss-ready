@@ -328,18 +328,55 @@ export async function checkEligibility(rawUsername, options = {}) {
 
   // Track 3: Active contributors (100+ merged external PRs in last 12 months)
   const mergedPrCount = mergedPrsRes.ok ? Number(mergedPrsRes.data?.total_count) || 0 : null;
+  const mergedItems = mergedPrsRes.ok && Array.isArray(mergedPrsRes.data?.items) ? mergedPrsRes.data.items : [];
   const prRepoCounts = new Map();
-  if (mergedPrsRes.ok && Array.isArray(mergedPrsRes.data?.items)) {
-    for (const item of mergedPrsRes.data.items) {
-      const repoName = String(item.repository_url || '').replace('https://api.github.com/repos/', '');
-      if (repoName) prRepoCounts.set(repoName, (prRepoCounts.get(repoName) || 0) + 1);
+  const recentMergedPrs = [];
+  let mergedLast90d = 0;
+
+  for (const item of mergedItems) {
+    const repoName = String(item.repository_url || '').replace('https://api.github.com/repos/', '');
+    if (repoName) prRepoCounts.set(repoName, (prRepoCounts.get(repoName) || 0) + 1);
+    const closedAt = item.closed_at || item.pull_request?.merged_at || item.updated_at;
+    if (closedAt && daysBetween(closedAt, now) <= 90) {
+      mergedLast90d += 1;
+    }
+    if (recentMergedPrs.length < 5 && item.title && item.html_url) {
+      recentMergedPrs.push({
+        repo: repoName || 'external repo',
+        title: item.title,
+        url: item.html_url,
+        closedAt: closedAt ? String(closedAt).slice(0, 10) : '',
+      });
     }
   }
+
   const topExternalRepos = [...prRepoCounts.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
     .map(([repo, count]) => ({ repo, count }));
   const track3Pass = mergedPrCount !== null && mergedPrCount >= THRESHOLDS.mergedExternalPrs;
+
+  // PR pace & projection toward 100 merged external PRs
+  const paceRatePerWeek =
+    mergedPrCount === null
+      ? 0
+      : mergedLast90d > 0
+        ? (mergedLast90d / 90) * 7
+        : (mergedPrCount / 365) * 7;
+  let projectedDaysTo100 = null;
+  let projectedDate = null;
+  if (mergedPrCount !== null && !track3Pass && paceRatePerWeek > 0) {
+    const remaining = THRESHOLDS.mergedExternalPrs - mergedPrCount;
+    projectedDaysTo100 = Math.ceil((remaining / paceRatePerWeek) * 7);
+    projectedDate = new Date(now.getTime() + projectedDaysTo100 * 86_400_000).toISOString().slice(0, 10);
+  }
+  const pace = {
+    mergedLast90d,
+    mergedLast12m: mergedPrCount,
+    prsPerWeek: Number(paceRatePerWeek.toFixed(1)),
+    projectedDaysTo100,
+    projectedDate,
+  };
 
   // Track 4: Community builders (20+ unique external contributors with merged PRs on one repo)
   let bestCommunityRepo = null;
@@ -448,6 +485,83 @@ export async function checkEligibility(rawUsername, options = {}) {
   const passingTracks = tracks.filter((t) => t.status === 'pass');
   const prereqsPass = accountAgePass && recentActivityPass;
 
+  const closestTrack = [...tracks]
+    .filter((t) => t.status !== 'manual' && t.goal > 0)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      pct: Math.min(100, Math.round((t.current / t.goal) * 100)),
+      current: t.current,
+      goal: t.goal,
+      value: t.value,
+    }))
+    .sort((a, b) => b.pct - a.pct)[0] || null;
+
+  const hasMatureOsiRepo = osiLicensedRepos.some((r) => daysBetween(r.created_at, now) >= 30);
+  const popularRepo = ownRepos.some((r) => (r.stargazers_count || 0) >= 100);
+  const ossPerks = [
+    {
+      name: 'Claude for Open Source',
+      benefit: '6 mo top-tier Claude plan',
+      status: passingTracks.length > 0 && prereqsPass ? 'likely' : 'check',
+      note:
+        passingTracks.length > 0 && prereqsPass
+          ? `Meets ${passingTracks.length} track(s) + prerequisites`
+          : closestTrack
+            ? `Closest: ${closestTrack.title} (${closestTrack.pct}%)`
+            : 'Meet 1 of 5 tracks',
+      url: 'https://claude.com/contact-sales/claude-for-oss',
+    },
+    {
+      name: '1Password for Open Source',
+      benefit: 'Free 1Password Teams',
+      status: hasMatureOsiRepo && recentActivityPass ? 'likely' : 'check',
+      note: hasMatureOsiRepo
+        ? 'Active OSI-licensed repo ≥30 days old detected'
+        : 'Needs a non-commercial OSI repo ≥30 days old',
+      url: 'https://github.com/1Password/1password-teams-open-source',
+    },
+    {
+      name: 'JetBrains IDEs',
+      benefit: 'Free non-commercial / OSS IDEs',
+      status: 'likely',
+      note:
+        hasMatureOsiRepo && recentActivityPass
+          ? 'Qualifies for non-commercial + OSS Support Program check'
+          : 'Free non-commercial licenses available for hobby/OSS work',
+      url: 'https://www.jetbrains.com/community/opensource/',
+    },
+    {
+      name: 'GitHub Copilot Pro (OSS)',
+      benefit: 'Free Copilot Pro',
+      status: popularRepo || estimatedMonthlyDownloads >= 50_000 || track2Pass ? 'likely' : 'check',
+      note:
+        popularRepo || track2Pass
+          ? 'Strong maintainer signal — check GitHub Copilot billing page'
+          : 'Auto-granted to maintainers of popular OSS repos',
+      url: 'https://github.com/features/copilot',
+    },
+    {
+      name: 'Vercel Open Source',
+      benefit: 'Elevated OSS hosting & limits',
+      status: hasMatureOsiRepo && totalStars >= 25 ? 'likely' : 'check',
+      note:
+        hasMatureOsiRepo && totalStars >= 25
+          ? 'Good candidate for public non-commercial OSS hosting'
+          : 'Case-by-case for public non-commercial projects',
+      url: 'https://vercel.com/open-source-program',
+    },
+    {
+      name: 'Netlify Open Source',
+      benefit: 'Free upgraded team plan',
+      status: hasMatureOsiRepo ? 'likely' : 'check',
+      note: hasMatureOsiRepo
+        ? 'Has public OSI-licensed repo — eligible to apply'
+        : 'Requires a public OSI-licensed non-commercial site',
+      url: 'https://www.netlify.com/legal/open-source-policy/',
+    },
+  ];
+
   let verdict = 'not_yet';
   let verdictLabel = 'Not Ready Yet';
   let verdictSummary = 'None of the 5 qualifying tracks are met based on public signals yet.';
@@ -525,6 +639,10 @@ export async function checkEligibility(rawUsername, options = {}) {
     ],
     tracks,
     passingCount: passingTracks.length,
+    closestTrack,
+    pace,
+    recentMergedPrs,
+    ossPerks,
     verdict,
     verdictLabel,
     verdictSummary,

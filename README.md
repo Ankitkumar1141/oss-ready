@@ -20,10 +20,12 @@
 
 ## Features
 
+- **1-click example profiles** (`@sindresorhus`, `@torvalds`, `@GreatJack12`) so anyone can try it instantly
+- **PR Velocity & Projection** — calculates merged PRs/week, projected date to hit 100 PRs, and shows your **closest track**
+- **Recent Merged PR Wins** — clickable list of your latest merged external PRs
+- **6 Free OSS Perks Check** — checks public signals for **Claude for Open Source**, **1Password**, **JetBrains**, **GitHub Copilot Pro**, **Vercel**, and **Netlify**
 - **100% local / client-side** — no backend, no analytics, optional GitHub PAT stays in memory only
-- **Shareable URL** (`?user=<username>`)
-- **1-click Copy Markdown** summary for Discord, Reddit, or GitHub
-- **1-click Download PNG Share Card** (1200×630)
+- **Shareable URL** (`?user=<username>`), **1-click Copy Markdown**, and **1-click PNG Share Card (1200×630)** with progress bars & pace
 - **Zero-dependency CLI** that automatically picks up `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token`
 
 ## CLI Usage

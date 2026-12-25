@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>oss-ready — Claude for Open Source Eligibility Checker</title>
+    <title>oss-ready — Free Open Source Perks & Claude OSS Checker</title>
     <meta
       name="description"
-      content="Instantly check any GitHub profile against all 5 Claude for Open Source eligibility tracks. 100% client-side, zero uploads, open source."
+      content="Check any GitHub profile against all 5 Claude for Open Source tracks, PR velocity, and free OSS perks (1Password, JetBrains, Copilot, Vercel, Netlify). 100% client-side."
     />
-    <meta property="og:title" content="oss-ready — Claude for Open Source Eligibility Checker" />
+    <meta property="og:title" content="oss-ready — Free Open Source Perks & Claude OSS Checker" />
     <meta
       property="og:description"
-      content="Paste a GitHub username to check all 5 Claude for Open Source tracks, progress bars, and next steps."
+      content="Instant eligibility check, PR pace projection, recent wins, and free open-source perks for any GitHub account."
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
@@ -30,11 +30,17 @@
             <input
               id="username-input"
               type="text"
-              placeholder="GitHub username or URL (e.g. GreatJack12)"
+              placeholder="GitHub username or URL (e.g. sindresorhus)"
               aria-label="GitHub username or profile URL"
               required
             />
             <button id="check-btn" type="submit">Check Eligibility</button>
+          </div>
+          <div class="examples-row" aria-label="Example GitHub profiles">
+            <span class="examples-label">Try:</span>
+            <button type="button" class="example-chip" data-user="sindresorhus">@sindresorhus</button>
+            <button type="button" class="example-chip" data-user="torvalds">@torvalds</button>
+            <button type="button" class="example-chip" data-user="GreatJack12">@GreatJack12</button>
           </div>
           <details class="token-details">
             <summary>Optional: add a read-only GitHub token (avoids 60 req/hr limit)</summary>
@@ -86,6 +92,16 @@
         <section id="warnings-box" class="alert alert-warn" hidden></section>
 
         <section class="grid-section">
+          <h2>PR Pace & Closest Path</h2>
+          <div id="pace-grid" class="prereqs-grid"></div>
+        </section>
+
+        <section id="recent-prs-section" class="card recent-prs" hidden>
+          <h2>Recent Merged External PRs</h2>
+          <ul id="recent-prs-list"></ul>
+        </section>
+
+        <section class="grid-section">
           <h2>Baseline Prerequisites</h2>
           <div id="prereqs-grid" class="prereqs-grid"></div>
         </section>
@@ -93,6 +109,11 @@
         <section class="grid-section">
           <h2>Qualifying Tracks <span class="muted">(meet at least 1)</span></h2>
           <div id="tracks-grid" class="tracks-grid"></div>
+        </section>
+
+        <section class="grid-section">
+          <h2>Other Free OSS Perks <span class="muted">(public signal check)</span></h2>
+          <div id="perks-grid" class="perks-grid"></div>
         </section>
 
         <section id="next-steps-section" class="card next-steps" hidden>
