@@ -307,7 +307,9 @@ export async function checkEligibility(rawUsername, options = {}) {
 
   // Prerequisites
   const accountAgeYears = yearsBetween(user.created_at, now);
-  const accountAgePass = accountAgeYears >= THRESHOLDS.accountAgeYears;
+  const anniversary = new Date(user.created_at);
+  anniversary.setUTCFullYear(anniversary.getUTCFullYear() + THRESHOLDS.accountAgeYears);
+  const accountAgePass = now >= anniversary;
 
   const lastPushDays = ownRepos.reduce((min, r) => {
     const d = daysBetween(r.pushed_at, now);
