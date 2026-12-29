@@ -37,7 +37,14 @@ npx github:GreatJack12/oss-ready <github-username>
 # Output shareable Markdown or JSON
 node bin/oss-ready.mjs <github-username> --markdown
 node bin/oss-ready.mjs <github-username> --json
+
+# Require at least 10 merged external PRs in the last 12 months
+node bin/oss-ready.mjs <github-username> --fail-under 10
 ```
+
+`--fail-under <n>` accepts a non-negative integer. The CLI prints the report as usual
+and exits with status 1 if the count is below the threshold or unavailable.
+Meeting or exceeding the threshold returns 0, regardless of the overall verdict.
 
 ## Development
 

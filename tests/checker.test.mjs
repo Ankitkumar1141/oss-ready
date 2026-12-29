@@ -1,6 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { checkEligibility, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+
+function runCli(args, count = 3) {
+  return spawnSync(process.execPath, ['--input-type=module', '-', 'octocat', '--json', ...args], {
+    cwd: new URL('../', import.meta.url),
+    encoding: 'utf8',
+    input: `
+      process.env.GH_TOKEN = 'offline';
+      globalThis.fetch = async (url) => {
+        if (url.endsWith('/users/octocat')) return Response.json({ login: 'octocat' });
+        if (url.includes('/search/issues')) {
+          const total = ${JSON.stringify(count)};
+          if (total === null) return new Response(null, { status: 503 });
+          return Response.json({ total_count: total, items: [] });
+        }
+        return Response.json([]);
+      };
+      await import('./bin/oss-ready.mjs');
+    `,
+  });
+}
+
+test('--fail-under keeps the report and fails only below the requested count', () => {
+  for (const [limit, expected] of [['0', 0], ['2', 0], ['3', 0], ['4', 1]]) {
+    const result = runCli(['--fail-under', limit]);
+    assert.equal(result.status, expected, result.stderr);
+    assert.equal(JSON.parse(result.stdout).pace.mergedLast12m, 3);
+  }
+});
+
+test('an unavailable PR count fails only when --fail-under is requested', () => {
+  assert.equal(runCli([], null).status, 0);
+  const result = runCli(['--fail-under', '0'], null);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /count unavailable/);
+  assert.equal(JSON.parse(result.stdout).pace.mergedLast12m, null);
+});
+
+test('--fail-under rejects missing or invalid thresholds', () => {
+  for (const args of [[], ['-1'], ['1.5'], ['3prs'], ['9007199254740992']]) {
+    const result = runCli(['--fail-under', ...args]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--fail-under.*non-negative integer/);
+  }
+});
 
 function makeResponse(status, body, headers = {}) {
   return {
