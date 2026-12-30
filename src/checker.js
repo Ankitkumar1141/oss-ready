@@ -672,6 +672,16 @@ export async function checkEligibility(rawUsername, options = {}) {
   };
 }
 
+export function formatMarkdownBadge(report, pageUrl) {
+  const login = normalizeUsername(report.user.login);
+  if (!login) throw new Error('A GitHub login is required.');
+  const url = new URL(pageUrl);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('user', login);
+  return `[OSS Ready @${login} — ${report.verdictLabel}](<${url.href}>)`;
+}
+
 export function formatMarkdownReport(report) {
   const icon = (s) => (s === 'pass' ? '✅' : s === 'manual' ? '🔍' : '❌');
   const lines = [

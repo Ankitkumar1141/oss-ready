@@ -1,4 +1,4 @@
-import { checkEligibility, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=3.3';
+import { checkEligibility, formatMarkdownBadge, formatMarkdownReport, normalizeUsername } from './src/checker.js?v=3.4';
 import { EXAMPLE_SNAPSHOTS } from './src/examples.js?v=3.3';
 
 const CACHE_PREFIX = 'oss-ready:v3:';
@@ -390,6 +390,16 @@ document.getElementById('copy-md-btn').addEventListener('click', async (e) => {
   btn.textContent = ok ? 'Copied' : 'Copy failed';
   setTimeout(() => {
     btn.textContent = 'Copy Markdown';
+  }, 1500);
+});
+
+document.getElementById('copy-badge-btn').addEventListener('click', async (e) => {
+  if (!latestReport) return;
+  const btn = e.currentTarget;
+  const ok = await copyText(formatMarkdownBadge(latestReport, window.location.href));
+  btn.textContent = ok ? 'Copied' : 'Copy failed';
+  setTimeout(() => {
+    btn.textContent = 'Copy badge';
   }, 1500);
 });
 

@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEligibility, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+import { checkEligibility, formatMarkdownBadge, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+
+test('badge links to the checked user without sharing unrelated query or fragment data', () => {
+  const report = { user: { login: 'Dev-42' }, verdictLabel: 'Getting Close' };
+  assert.equal(
+    formatMarkdownBadge(report, 'https://example.org/oss-ready/?user=old&extra=private#details'),
+    '[OSS Ready @Dev-42 — Getting Close](<https://example.org/oss-ready/?user=Dev-42>)',
+  );
+});
+
+test('badge rejects usernames containing Markdown link syntax', () => {
+  const report = { user: { login: 'dev](bad)' }, verdictLabel: 'Getting Close' };
+  assert.throws(() => formatMarkdownBadge(report, 'https://example.org/'), /Invalid GitHub username/);
+});
 
 function makeResponse(status, body, headers = {}) {
   return {
