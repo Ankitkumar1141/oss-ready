@@ -4,11 +4,19 @@ import { checkEligibility, formatMarkdownReport } from '../src/checker.js';
 
 function parseArgs(argv) {
   const opts = { username: '', json: false, markdown: false, token: process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '' };
+  opts.excludeOwners = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
     else if (arg === '--markdown' || arg === '--md') opts.markdown = true;
-    else if (arg === '--token' && argv[i + 1]) {
+    else if (arg === '--exclude-org') {
+      const value = argv[++i];
+      const owners = value?.split(',').map((name) => name.trim());
+      if (!owners || owners.some((name) => !name || name.startsWith('-'))) {
+        throw new Error('--exclude-org requires an owner name');
+      }
+      opts.excludeOwners.push(...owners);
+    } else if (arg === '--token' && argv[i + 1]) {
       opts.token = argv[i + 1];
       i += 1;
     } else if (arg === '-h' || arg === '--help') {
@@ -65,6 +73,7 @@ async function main() {
     console.log(`Usage: oss-ready <github-username-or-url> [options]
 
 Options:
+  --exclude-org <owner>  Skip owners in the merged PR count (repeatable or comma-separated)
   --json         Output raw JSON report
   --markdown     Output shareable Markdown summary
   --token <tok>  Optional GitHub token (defaults to GH_TOKEN/GITHUB_TOKEN or \`gh auth token\`)
@@ -73,7 +82,7 @@ Options:
   }
 
   const token = opts.token || tryGhToken();
-  const report = await checkEligibility(opts.username, { token });
+  const report = await checkEligibility(opts.username, { token, excludeOwners: opts.excludeOwners });
 
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2));

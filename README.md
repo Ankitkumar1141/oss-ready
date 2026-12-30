@@ -37,7 +37,13 @@ npx github:GreatJack12/oss-ready <github-username>
 # Output shareable Markdown or JSON
 node bin/oss-ready.mjs <github-username> --markdown
 node bin/oss-ready.mjs <github-username> --json
+
+# Skip organizations you maintain in the Active Contributors count
+node bin/oss-ready.mjs <github-username> --exclude-org my-org,another-org --exclude-org third-org
 ```
+
+Owner names are case-insensitive. Repeat `--exclude-org` or separate names with commas.
+The checker API accepts an array, for example `checkEligibility('octocat', { excludeOwners: ['my-org'] })`.
 
 ## Development
 

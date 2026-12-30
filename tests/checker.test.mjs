@@ -31,6 +31,23 @@ test('normalizeUsername accepts plain handles, @handles, and GitHub URLs', () =>
   assert.throws(() => normalizeUsername('bad user name!'));
 });
 
+test('owner exclusions apply to the full merged PR search, ignoring case and duplicates', async () => {
+  for (const excludeOwners of [['Acme'], ['ACME', 'Tools', 'acme', 'DEV']]) {
+    const expected = excludeOwners.length === 1 ? ['-user:dev', '-user:acme'] : ['-user:dev', '-user:acme', '-user:tools'];
+    let qualifiers;
+    const fetchImpl = makeMockFetch([
+      [/users\/dev$/, makeResponse(200, { login: 'dev', created_at: '2020-01-01T00:00:00Z' })],
+      ['/search/issues', (url) => {
+        qualifiers = new URL(url).searchParams.get('q').split(' ').filter((q) => q.startsWith('-user:'));
+        return makeResponse(200, { total_count: 98, items: [] });
+      }],
+    ]);
+    const report = await checkEligibility('dev', { fetchImpl, excludeOwners });
+    assert.deepEqual(qualifiers, expected);
+    assert.equal(report.tracks[2].current, 98);
+  }
+});
+
 test('flags a newer profile with zero qualifying tracks as not_yet', async () => {
   const fetchImpl = makeMockFetch([
     [
