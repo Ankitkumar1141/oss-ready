@@ -1,7 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { checkEligibility, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+import { checkEligibility, formatMarkdownBadge, formatMarkdownReport, normalizeUsername } from '../src/checker.js';
+
+test('badge links to the checked user without sharing unrelated query or fragment data', () => {
+  const report = { user: { login: 'Dev-42' }, verdictLabel: 'Getting Close' };
+  assert.equal(
+    formatMarkdownBadge(report, 'https://example.org/oss-ready/?user=old&extra=private#details'),
+    '[OSS Ready @Dev-42 — Getting Close](<https://example.org/oss-ready/?user=Dev-42>)',
+  );
+});
+
+test('badge rejects usernames containing Markdown link syntax', () => {
+  const report = { user: { login: 'dev](bad)' }, verdictLabel: 'Getting Close' };
+  assert.throws(() => formatMarkdownBadge(report, 'https://example.org/'), /Invalid GitHub username/);
+});
 
 function runCli(args, count = 3) {
   return spawnSync(process.execPath, ['--input-type=module', '-', 'octocat', '--json', ...args], {
@@ -74,6 +87,23 @@ test('normalizeUsername accepts plain handles, @handles, and GitHub URLs', () =>
   assert.equal(normalizeUsername('@octocat'), 'octocat');
   assert.equal(normalizeUsername('https://github.com/torvalds/linux'), 'torvalds');
   assert.throws(() => normalizeUsername('bad user name!'));
+});
+
+test('owner exclusions apply to the full merged PR search, ignoring case and duplicates', async () => {
+  for (const excludeOwners of [['Acme'], ['ACME', 'Tools', 'acme', 'DEV']]) {
+    const expected = excludeOwners.length === 1 ? ['-user:dev', '-user:acme'] : ['-user:dev', '-user:acme', '-user:tools'];
+    let qualifiers;
+    const fetchImpl = makeMockFetch([
+      [/users\/dev$/, makeResponse(200, { login: 'dev', created_at: '2020-01-01T00:00:00Z' })],
+      ['/search/issues', (url) => {
+        qualifiers = new URL(url).searchParams.get('q').split(' ').filter((q) => q.startsWith('-user:'));
+        return makeResponse(200, { total_count: 98, items: [] });
+      }],
+    ]);
+    const report = await checkEligibility('dev', { fetchImpl, excludeOwners });
+    assert.deepEqual(qualifiers, expected);
+    assert.equal(report.tracks[2].current, 98);
+  }
 });
 
 test('flags a newer profile with zero qualifying tracks as not_yet', async () => {

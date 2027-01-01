@@ -40,11 +40,17 @@ node bin/oss-ready.mjs <github-username> --json
 
 # Require at least 10 merged external PRs in the last 12 months
 node bin/oss-ready.mjs <github-username> --fail-under 10
+
+# Skip organizations you maintain in the Active Contributors count
+node bin/oss-ready.mjs <github-username> --exclude-org my-org,another-org --exclude-org third-org
 ```
 
 `--fail-under <n>` accepts a non-negative integer. The CLI prints the report as usual
 and exits with status 1 if the count is below the threshold or unavailable.
 Meeting or exceeding the threshold returns 0, regardless of the overall verdict.
+
+Owner names are case-insensitive. Repeat `--exclude-org` or separate names with commas.
+The checker API accepts an array, for example `checkEligibility('octocat', { excludeOwners: ['my-org'] })`.
 
 ## Development
 

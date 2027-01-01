@@ -244,6 +244,13 @@ export async function checkEligibility(rawUsername, options = {}) {
     throw new Error('Please enter a GitHub username or profile URL.');
   }
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  // Filter in GitHub search so total_count and the sampled PRs share the same scope.
+  const excludedOwners = new Set([username.toLowerCase()]);
+  for (const owner of options.excludeOwners ?? []) {
+    const login = normalizeUsername(owner);
+    if (login) excludedOwners.add(login.toLowerCase());
+  }
+  const exclusions = [...excludedOwners].map((owner) => `-user:${owner}`).join(' ');
   const now = options.now ?? new Date();
   const warnings = [];
 
@@ -286,7 +293,7 @@ export async function checkEligibility(rawUsername, options = {}) {
     fetchJson(
       fetchImpl,
       `https://api.github.com/search/issues?q=${encodeURIComponent(
-        `author:${username} type:pr is:merged -user:${username} merged:>=${since12m}`,
+        `author:${username} type:pr is:merged ${exclusions} merged:>=${since12m}`,
       )}&per_page=100`,
       ghHeaders,
     ),
@@ -672,6 +679,16 @@ export async function checkEligibility(rawUsername, options = {}) {
     warnings,
     registries: { npm, crates, rubyGems },
   };
+}
+
+export function formatMarkdownBadge(report, pageUrl) {
+  const login = normalizeUsername(report.user.login);
+  if (!login) throw new Error('A GitHub login is required.');
+  const url = new URL(pageUrl);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('user', login);
+  return `[OSS Ready @${login} — ${report.verdictLabel}](<${url.href}>)`;
 }
 
 export function formatMarkdownReport(report) {
