@@ -269,3 +269,62 @@ test('computes PR pace, projection, recent PR wins, closest track, and OSS perks
   assert.equal(report.ossPerks.find((p) => p.name === '1Password for Open Source').status, 'likely');
   assert.equal(report.ossPerks.find((p) => p.name === 'Vercel Open Source').status, 'likely');
 });
+
+function checkProfile({ now = '2026-12-25T00:00:00Z', createdAt = now, events = [], repos = [] } = {}) {
+  const fetchImpl = makeMockFetch([
+    [
+      /api\.github\.com\/users\/sample$/,
+      makeResponse(200, { login: 'sample', created_at: createdAt, public_repos: repos.length }),
+    ],
+    ['/users/sample/repos', makeResponse(200, repos)],
+    ['/users/sample/orgs', makeResponse(200, [])],
+    ['/users/sample/events/public', makeResponse(200, events)],
+    ['/search/issues', makeResponse(200, { total_count: 0, items: [] })],
+    ['registry.npmjs.org', makeResponse(200, { objects: [] })],
+  ]);
+  return checkEligibility('sample', { fetchImpl, now: new Date(now) });
+}
+
+test('account age passes on the second anniversary and fails one day earlier', async () => {
+  const exact = await checkProfile({ createdAt: '2024-12-25T00:00:00Z' });
+  const short = await checkProfile({ createdAt: '2024-12-26T00:00:00Z' });
+  assert.equal(exact.prerequisites.find((p) => p.id === 'age').pass, true);
+  assert.equal(short.prerequisites.find((p) => p.id === 'age').pass, false);
+});
+
+test('a leap day in the interval does not qualify an account early', async () => {
+  const report = await checkProfile({
+    createdAt: '2023-12-25T12:00:00Z',
+    now: '2025-12-25T11:59:59Z',
+  });
+  assert.equal(report.prerequisites.find((p) => p.id === 'age').pass, false);
+});
+
+test('public activity counts at 90 days and expires at 91 days', async () => {
+  const exact = await checkProfile({ events: [{ created_at: '2026-09-26T00:00:00Z' }] });
+  const older = await checkProfile({ events: [{ created_at: '2026-09-25T00:00:00Z' }] });
+  assert.equal(exact.prerequisites.find((p) => p.id === 'activity').pass, true);
+  assert.equal(older.prerequisites.find((p) => p.id === 'activity').pass, false);
+});
+
+test('only owned repositories with an OSI-approved license count', async () => {
+  const repos = [
+    { fork: false, license: { spdx_id: 'CC-BY-NC-4.0' } },
+    { fork: false, license: null },
+    { fork: true, license: { spdx_id: 'MIT' } },
+  ];
+  const without = await checkProfile({ repos });
+  const withMit = await checkProfile({ repos: [...repos, { fork: false, license: { spdx_id: 'MIT' } }] });
+  assert.equal(without.prerequisites.find((p) => p.id === 'license').pass, false);
+  assert.equal(withMit.prerequisites.find((p) => p.id === 'license').pass, true);
+  assert.equal(withMit.user.osiLicensedRepos, 1);
+});
+
+test('Markdown shows zero merged external PRs for a new, empty profile', async () => {
+  const report = await checkProfile();
+  assert.equal(report.user.publicRepos, 0);
+  assert.equal(report.prerequisites.find((p) => p.id === 'age').pass, false);
+  const markdown = formatMarkdownReport(report);
+  assert.match(markdown, /\b0 \/ 100 merged external PRs/);
+  assert.doesNotMatch(markdown, /undefined|NaN|Infinity/);
+});
