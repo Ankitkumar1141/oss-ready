@@ -8,7 +8,13 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--json') opts.json = true;
     else if (arg === '--markdown' || arg === '--md') opts.markdown = true;
-    else if (arg === '--token' && argv[i + 1]) {
+    else if (arg === '--fail-under') {
+      const value = argv[++i];
+      if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+        throw new Error('--fail-under requires a non-negative integer');
+      }
+      opts.failUnder = Number(value);
+    } else if (arg === '--token' && argv[i + 1]) {
       opts.token = argv[i + 1];
       i += 1;
     } else if (arg === '-h' || arg === '--help') {
@@ -67,6 +73,7 @@ async function main() {
 Options:
   --json         Output raw JSON report
   --markdown     Output shareable Markdown summary
+  --fail-under <n>  Exit 1 if fewer than n external PRs merged in the last 12 months
   --token <tok>  Optional GitHub token (defaults to GH_TOKEN/GITHUB_TOKEN or \`gh auth token\`)
   -h, --help     Show this help message`);
     process.exit(opts.help ? 0 : 1);
@@ -81,6 +88,12 @@ Options:
     console.log(formatMarkdownReport(report));
   } else {
     printText(report);
+  }
+
+  if (opts.failUnder !== undefined) {
+    const count = report.pace.mergedLast12m;
+    if (count === null) throw new Error('Merged external PR count unavailable for --fail-under');
+    if (count < opts.failUnder) process.exitCode = 1;
   }
 }
 
